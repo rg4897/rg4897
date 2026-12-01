@@ -1,1 +1,233 @@
-https://neosofttechnologiesmail-my.sharepoint.com/:f:/g/personal/binoy_medhi_neosofttech_com/En35FMBnFlVNkEv5swpW7fYB0QHK_BFyKospf7bEJdfixA?e=2ytwjQs
+// reusableFilterTabs.tsx
+
+import { useState } from "react";
+import type { ChangeEvent } from "react";
+import { format, isValid, parse } from "date-fns";
+import { Input } from "@/core/elements/input";
+import { Button } from "@/core/elements/schButton";
+import SelectWithLabel from "@/core/elements/selectWithLabel";
+import { DatePicker } from "@/core/modules/datePicker";
+import { Transaction } from "@/utils/constants/pageContents";
+
+type FilterOption = {
+  value: string;
+  label: string;
+};
+
+export type FilterField =
+  | {
+      name: string;
+      label: string;
+      type: "text";
+      placeholder?: string;
+    }
+  | {
+      name: string;
+      label: string;
+      type: "select";
+      options: FilterOption[];
+      placeholder?: string;
+    }
+  | {
+      name: string;
+      label: string;
+      type: "date";
+      dateFormat?: string;
+      placeholder?: string;
+    };
+
+export type FilterData = Record<string, unknown>;
+
+export interface ReusableFilterTabsProps {
+  fields: FilterField[];
+  formData: FilterData;
+  setFormData: (
+    data: FilterData | ((previous: FilterData) => FilterData)
+  ) => void;
+  onSearch: (filterData: FilterData, page?: number, size?: number) => void;
+  onReset: () => void;
+  errorMessage?: string;
+}
+
+const fieldClassName = "flex flex-col w-full sm:w-36 mb-2";
+const controlClassName =
+  "!h-9 !rounded-xl border-2 border-gray-200 text-sm";
+
+export default function ReusableFilterTabs({
+  fields,
+  formData,
+  setFormData,
+  onSearch,
+  onReset,
+  errorMessage = "Please enter at least one field to search",
+}: ReusableFilterTabsProps) {
+  const [isFilterEmpty, setIsFilterEmpty] = useState(false);
+
+  const updateField = (name: string, value: unknown) => {
+    setIsFilterEmpty(false);
+    setFormData((previous) =>
+      Object.is(previous[name], value)
+        ? previous
+        : {
+            ...previous,
+            [name]: value,
+          }
+    );
+  };
+
+  const handleSearch = () => {
+    const hasFilterValue = fields.some((field) => {
+      const value = formData[field.name];
+      return value !== null && value !== undefined && value !== "";
+    });
+
+    if (!hasFilterValue) {
+      setIsFilterEmpty(true);
+      return;
+    }
+
+    setIsFilterEmpty(false);
+    onSearch(formData, 1, 25);
+  };
+
+  const renderField = (field: FilterField) => {
+    if (field.type === "text") {
+      return (
+        <div className={fieldClassName} key={field.name}>
+          <label className="mb-1 text-sm font-medium">{field.label}</label>
+          <Input
+            value={
+              typeof formData[field.name] === "string"
+                ? (formData[field.name] as string)
+                : ""
+            }
+            placeholder={field.placeholder}
+            onChange={(event: ChangeEvent<HTMLInputElement>) =>
+              updateField(field.name, event.target.value)
+            }
+            className="rounded-xl border-2 border-gray-200 focus:!border-purple-900 focus:!ring-0 focus-visible:!border-purple-900"
+            maxLength={150}
+          />
+        </div>
+      );
+    }
+
+    if (field.type === "select") {
+      return (
+        <div className={fieldClassName} key={field.name}>
+          <label className="mb-1 text-sm font-medium">{field.label}</label>
+          <SelectWithLabel
+            data={field.options}
+            placeholder={field.placeholder || field.label}
+            selected={
+              typeof formData[field.name] === "string"
+                ? formData[field.name]
+                : ""
+            }
+            onChange={(value: string) => updateField(field.name, value)}
+            className={`${controlClassName} !w-full`}
+            isError={false}
+          />
+        </div>
+      );
+    }
+
+    const dateFormat = field.dateFormat || "dd MMM yyyy";
+    const storedDate = formData[field.name];
+    const parsedDate =
+      typeof storedDate === "string"
+        ? parse(storedDate, dateFormat, new Date())
+        : undefined;
+
+    return (
+      <div className={fieldClassName} key={field.name}>
+        <label className="mb-1 text-sm font-medium">{field.label}</label>
+        <DatePicker
+          placeholder={field.placeholder || "Select Date"}
+          defaultDate={parsedDate && isValid(parsedDate) ? parsedDate : undefined}
+          onSelectedDate={(date: Date | undefined) =>
+            updateField(field.name, date ? format(date, dateFormat) : null)
+          }
+          className="w-full sm:!w-36"
+          buttonClassName="!h-9 !rounded-xl border-2 border-gray-200"
+        />
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <form
+        className="gap-2 mt-3 flex items-end flex-wrap sm:space-x-4 filter-wrapper w-full"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSearch();
+        }}
+      >
+        {fields.map(renderField)}
+
+        <Button
+          type="button"
+          className="bg-custom-blue text-white px-4 py-2 rounded-xl text-sm hover:bg-custom-blue focus:!outline-none focus:!border-none hover:!border-none w-[6rem] h-[2.37rem] mb-2"
+          onClick={handleSearch}
+        >
+          {Transaction.buttons.search}
+        </Button>
+
+        <Button
+          type="button"
+          className="bg-gray-200 text-gray-800 px-4 py-2 rounded-xl text-sm hover:bg-gray-300 focus:!outline-none focus:!border-none hover:!border-none w-[6rem] h-[2.37rem] ml-4 mb-2"
+          onClick={() => {
+            setIsFilterEmpty(false);
+            onReset();
+          }}
+        >
+          {Transaction.buttons.reset}
+        </Button>
+      </form>
+
+      {isFilterEmpty && (
+        <p className="text-sm font-[500] text-red-500 mt-1">{errorMessage}</p>
+      )}
+
+      <hr className="mb-8 mt-4 border-gray-300" />
+    </>
+  );
+}
+
+// ManageSuperAdminFilter.tsx
+
+import ReusableFilterTabs, {
+  FilterField,
+  ReusableFilterTabsProps,
+} from "@/core/modules/reusableFilterTabs";
+import { groupStatusOptions } from "@/utils/constants";
+
+const superAdminFilterFields: FilterField[] = [
+  { name: "adId", label: "AD ID", type: "text" },
+  { name: "superAdminName", label: "Super Admin Name", type: "text" },
+  { name: "designation", label: "Designation", type: "text" },
+  {
+    name: "createdDate",
+    label: "Created Date",
+    type: "date",
+    dateFormat: "dd MMM yyyy",
+  },
+  {
+    name: "status",
+    label: "Status",
+    type: "select",
+    options: groupStatusOptions,
+  },
+];
+
+export default function ManageSuperAdminFilter(
+  props: Pick<
+    ReusableFilterTabsProps,
+    "formData" | "setFormData" | "onSearch" | "onReset"
+  >
+) {
+  return <ReusableFilterTabs fields={superAdminFilterFields} {...props} />;
+}
+
+//
