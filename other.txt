@@ -1,196 +1,385 @@
-import { useCallback, useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { ChevronsLeft, ChevronsRight } from "lucide-react";
-import SelectableListCard from "@/core/components/selectableListCard";
-import { Button } from "@/core/elements/schButton";
-import { Card } from "@/core/elements/card";
-import { CommonSearchFilter } from "@/core/modules/filterTabs";
-import {
-  fetchRoleFunctionListStart,
-  updateRoleFunctionMappingStart,
-} from "@/redux/slices/roleManagementSlice";
-import { dispatchWithPromise, showToast } from "@/utils/helper";
-import { useToast } from "@/hooks/use-toast";
-import type { RootState } from "@/redux/store";
-import type { RoleFunction, RoleFunctionListRequest } from "@/redux/slices/roleManagementSlice";
+// role management slice
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
-const initialFilters = {
-  roleId: "ONBOARDING_MANAGER",
-  roleStatus: "",
-  authorizationStatus: "",
+export interface RoleOption {
+  value: string;
+  label: string;
+}
+
+export interface RoleFunction {
+  functionId: string;
+  functionName: string;
+  description: string;
+}
+
+export interface RoleFunctionData {
+  roleId: string;
+  groupName: string;
+  roleStatus: string;
+  authorizationStatus: string;
+  roleOptions: RoleOption[];
+  roleStatusOptions: RoleOption[];
+  authorizationStatusOptions: RoleOption[];
+  unmappedFunctions: RoleFunction[];
+  mappedFunctions: RoleFunction[];
+}
+
+export interface RoleFunctionListRequest {
+  roleId?: string;
+  roleStatus?: string;
+  authorizationStatus?: string;
+}
+
+export interface SecondaryRoleUser {
+  adId: string;
+  name: string;
+}
+
+export interface SecondaryRoleAssignment {
+  assignmentId: string;
+  primaryAdId: string;
+  primaryName: string;
+  primaryRole: string;
+  primaryRoleName: string;
+  secondaryRole: string;
+  secondaryRoleName: string;
+  secondaryAdId: string;
+  secondaryName: string;
+  userType: string;
+  authorizationStatus: string;
+  fromDate: string;
+  toDate: string;
+  remarks: string;
+}
+
+export interface SecondaryRoleData {
+  roleOptions: RoleOption[];
+  userOptions: SecondaryRoleUser[];
+  userTypeOptions: RoleOption[];
+  authorizationStatusOptions: RoleOption[];
+  records: SecondaryRoleAssignment[];
+}
+
+export interface SecondaryRoleListRequest {
+  primaryAdId?: string;
+  primaryName?: string;
+  primaryRole?: string;
+  secondaryRole?: string;
+  secondaryAdId?: string;
+  secondaryName?: string;
+  authorizationStatus?: string;
+}
+
+export interface SecondaryRoleCreateRequest {
+  primaryAdId: string;
+  primaryName: string;
+  primaryRole: string;
+  secondaryRole: string;
+  secondaryAdId: string;
+  secondaryName: string;
+  userType: string;
+  fromDate: string;
+  toDate: string;
+  remarks: string;
+}
+
+interface RoleManagementState {
+  roleFunctionData: RoleFunctionData | null;
+  secondaryRoleData: SecondaryRoleData | null;
+  loading: boolean;
+  error: string | null;
+}
+
+const initialState: RoleManagementState = {
+  roleFunctionData: null,
+  secondaryRoleData: null,
+  loading: false,
+  error: null,
 };
 
-export default function RoleToFunctionMapping() {
-  const dispatch = useDispatch();
-  const { toast } = useToast();
-  const { roleFunctionData, loading } = useSelector((state: RootState) => state.roleManagement);
-  const [filters, setFilters] = useState(initialFilters);
-  const [draftUnmappedFunctions, setDraftUnmappedFunctions] = useState<RoleFunction[]>([]);
-  const [draftMappedFunctions, setDraftMappedFunctions] = useState<RoleFunction[]>([]);
-  const [selectedUnmapped, setSelectedUnmapped] = useState<string[]>([]);
-  const [selectedMapped, setSelectedMapped] = useState<string[]>([]);
+const roleManagementSlice = createSlice({
+  name: "roleManagement",
+  initialState,
+  reducers: {
+    fetchRoleFunctionListStart: (state, action: PayloadAction<RoleFunctionListRequest>) => {
+      void action.payload;
+      state.loading = true;
+      state.error = null;
+    },
+    fetchRoleFunctionListSuccess: (state, action: PayloadAction<RoleFunctionData>) => {
+      state.roleFunctionData = action.payload;
+      state.loading = false;
+    },
+    updateRoleFunctionMappingStart: (state, action: PayloadAction<RoleFunctionListRequest & { action: "MAP" | "UNMAP"; functionIds: string[] }>) => {
+      void action.payload;
+      state.loading = true;
+      state.error = null;
+    },
+    updateRoleFunctionMappingSuccess: (state, action: PayloadAction<RoleFunctionData>) => {
+      state.roleFunctionData = action.payload;
+      state.loading = false;
+    },
+    fetchSecondaryRoleAssignmentsStart: (state, action: PayloadAction<SecondaryRoleListRequest>) => {
+      void action.payload;
+      state.loading = true;
+      state.error = null;
+    },
+    fetchSecondaryRoleAssignmentsSuccess: (state, action: PayloadAction<SecondaryRoleData>) => {
+      state.secondaryRoleData = action.payload;
+      state.loading = false;
+    },
+    createSecondaryRoleAssignmentStart: (state, action: PayloadAction<SecondaryRoleCreateRequest>) => {
+      void action.payload;
+      state.loading = true;
+      state.error = null;
+    },
+    createSecondaryRoleAssignmentSuccess: (state, action: PayloadAction<SecondaryRoleData>) => {
+      state.secondaryRoleData = action.payload;
+      state.loading = false;
+    },
+    roleManagementRequestFailure: (state, action: PayloadAction<string>) => {
+      state.loading = false;
+      state.error = action.payload;
+    },
+  },
+});
 
-  useEffect(() => {
-    setDraftUnmappedFunctions(roleFunctionData?.unmappedFunctions || []);
-    setDraftMappedFunctions(roleFunctionData?.mappedFunctions || []);
-    setSelectedUnmapped([]);
-    setSelectedMapped([]);
-  }, [roleFunctionData]);
+export const {
+  fetchRoleFunctionListStart,
+  fetchRoleFunctionListSuccess,
+  updateRoleFunctionMappingStart,
+  updateRoleFunctionMappingSuccess,
+  fetchSecondaryRoleAssignmentsStart,
+  fetchSecondaryRoleAssignmentsSuccess,
+  createSecondaryRoleAssignmentStart,
+  createSecondaryRoleAssignmentSuccess,
+  roleManagementRequestFailure,
+} = roleManagementSlice.actions;
 
-  const fetchData = useCallback(
-    (payload: RoleFunctionListRequest) =>
-      dispatchWithPromise({ dispatch, action: fetchRoleFunctionListStart(payload) }),
-    [dispatch],
-  );
+export default roleManagementSlice.reducer;
 
-  useEffect(() => {
-    fetchData(initialFilters).catch((error: unknown) =>
-      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to load role functions."),
-    );
-  }, [fetchData, toast]);
+// role management saga
 
-  const runSearch = useCallback((searchFilters: RoleFunctionListRequest) => {
-    fetchData(searchFilters).catch((error: unknown) =>
-      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to load role functions."),
-    );
-  }, [fetchData, toast]);
+import type { ActionCreatorWithPayload, PayloadAction } from "@reduxjs/toolkit";
+import { all, call, put, takeLatest } from "redux-saga/effects";
+import {
+  createSecondaryRoleAssignment,
+  fetchRoleFunctionList,
+  fetchSecondaryRoleAssignments,
+  RoleManagementApiResponse,
+  updateRoleFunctionMapping,
+} from "@/services/handlers/roleManagementAPI";
+import {
+  createSecondaryRoleAssignmentStart,
+  createSecondaryRoleAssignmentSuccess,
+  fetchRoleFunctionListStart,
+  fetchRoleFunctionListSuccess,
+  fetchSecondaryRoleAssignmentsStart,
+  fetchSecondaryRoleAssignmentsSuccess,
+  roleManagementRequestFailure,
+  updateRoleFunctionMappingStart,
+  updateRoleFunctionMappingSuccess,
+  RoleFunctionData,
+  RoleFunctionListRequest,
+  SecondaryRoleCreateRequest,
+  SecondaryRoleData,
+  SecondaryRoleListRequest,
+} from "@/redux/slices/roleManagementSlice";
 
-  const moveFunctions = (action: "MAP" | "UNMAP", functionIds: string[]) => {
-    if (!functionIds.length) {
-      showToast(toast, "failure", `Select at least one function to ${action.toLowerCase()}.`);
+type PromiseResult = { status: boolean; data?: unknown; message?: string };
+type AsyncAction<T> = PayloadAction<T> & {
+  resolve?: (result: PromiseResult) => void;
+  reject?: (error: { status: false; message: string }) => void;
+};
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return "Request failed.";
+}
+
+function* handleRequest<TPayload, TData>(
+  action: AsyncAction<TPayload>,
+  api: (payload: TPayload) => Promise<RoleManagementApiResponse<TData>>,
+  successAction: ActionCreatorWithPayload<TData>,
+): Generator<unknown, void, RoleManagementApiResponse<TData>> {
+  try {
+    const response = yield call(api, action.payload);
+    if (response.status !== 1 || response.data === undefined) {
+      const message = response.message || response.errors?.[0]?.errorMessage || "Request failed.";
+      action.reject?.({ status: false, message });
+      yield put(roleManagementRequestFailure(message));
       return;
     }
-
-    if (action === "MAP") {
-      const selectedFunctions = draftUnmappedFunctions.filter((item) => functionIds.includes(item.functionId));
-      setDraftUnmappedFunctions((items) => items.filter((item) => !functionIds.includes(item.functionId)));
-      setDraftMappedFunctions((items) => [...items, ...selectedFunctions]);
-    } else {
-      const selectedFunctions = draftMappedFunctions.filter((item) => functionIds.includes(item.functionId));
-      setDraftMappedFunctions((items) => items.filter((item) => !functionIds.includes(item.functionId)));
-      setDraftUnmappedFunctions((items) => [...items, ...selectedFunctions]);
-    }
-
-    setSelectedUnmapped([]);
-    setSelectedMapped([]);
-  };
-
-  const originalMappedIds = new Set((roleFunctionData?.mappedFunctions || []).map((item) => item.functionId));
-  const draftMappedIds = new Set(draftMappedFunctions.map((item) => item.functionId));
-  const pendingMapIds = draftMappedFunctions
-    .filter((item) => !originalMappedIds.has(item.functionId))
-    .map((item) => item.functionId);
-  const pendingUnmapIds = (roleFunctionData?.mappedFunctions || [])
-    .filter((item) => !draftMappedIds.has(item.functionId))
-    .map((item) => item.functionId);
-  const hasPendingChanges = pendingMapIds.length > 0 || pendingUnmapIds.length > 0;
-
-  const submitChanges = async () => {
-    const updates = [
-      ...(pendingMapIds.length ? [{ action: "MAP" as const, functionIds: pendingMapIds }] : []),
-      ...(pendingUnmapIds.length ? [{ action: "UNMAP" as const, functionIds: pendingUnmapIds }] : []),
-    ];
-
-    try {
-      for (const update of updates) {
-        await dispatchWithPromise({
-          dispatch,
-          action: updateRoleFunctionMappingStart({
-            ...filters,
-            ...update,
-          }),
-        });
-      }
-      setSelectedUnmapped([]);
-      setSelectedMapped([]);
-      showToast(toast, "success", "Function mappings submitted successfully.");
-    } catch (error: unknown) {
-      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to submit function mappings.");
-    }
-  };
-
-  return (
-    <Card className="mt-4 mb-4 flex flex-col gap-4 overflow-auto rounded px-4 pb-4 shadow-[0px_4px_4px_0px_#00000040]">
-      <CommonSearchFilter
-        formData={filters}
-        setFormData={setFilters}
-        onSearch={runSearch}
-        setCurrentPage={() => {}}
-        setLimit={() => {}}
-        onReset={() => {
-          setFilters(initialFilters);
-          runSearch(initialFilters);
-        }}
-        loading={loading}
-        stageName="ROLE_FUNCTION_MAPPING"
-        statusData={roleFunctionData?.roleStatusOptions || []}
-        roleData={roleFunctionData?.roleOptions || []}
-        authStatusData={roleFunctionData?.authorizationStatusOptions || []}
-      />
-
-      <div className="flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-stretch">
-        <SelectableListCard
-          title="Unmapped Functions"
-          items={draftUnmappedFunctions}
-          selectedItems={selectedUnmapped}
-          getItemKey={(item) => item.functionId}
-          renderItem={(item) => (
-            <div className="grid w-full grid-cols-2 gap-2">
-              <span className="font-medium">{item.functionName}</span>
-              <span className="text-sm text-gray-600">{item.description}</span>
-            </div>
-          )}
-          onSelectedItemsChange={setSelectedUnmapped}
-          disabled={loading}
-        />
-
-        <div className="flex flex-row items-center gap-3 lg:flex-col lg:justify-center">
-          <Button
-            type="button"
-            className="h-8 min-w-[72px] rounded-md bg-[#300976] px-3 text-xs text-white hover:bg-[#26055f]"
-            disabled={loading || selectedUnmapped.length === 0}
-            onClick={() => moveFunctions("MAP", selectedUnmapped)}
-          >
-            <ChevronsRight />
-            Add
-          </Button>
-          <Button
-            type="button"
-            className="h-8 min-w-[72px] rounded-md bg-[#300976] px-3 text-xs text-white hover:bg-[#26055f]"
-            disabled={loading || selectedMapped.length === 0}
-            onClick={() => moveFunctions("UNMAP", selectedMapped)}
-          >
-            <ChevronsLeft />
-            Remove
-          </Button>
-        </div>
-
-        <SelectableListCard
-          title="Mapped Functions"
-          items={draftMappedFunctions}
-          selectedItems={selectedMapped}
-          getItemKey={(item) => item.functionId}
-          renderItem={(item) => (
-            <div className="grid w-full grid-cols-2 gap-2">
-              <span className="font-medium">{item.functionName}</span>
-              <span className="text-sm text-gray-600">{item.description}</span>
-            </div>
-          )}
-          onSelectedItemsChange={setSelectedMapped}
-          disabled={loading}
-        />
-      </div>
-
-      <div className="flex justify-center">
-        <Button
-          type="button"
-          className="h-8 rounded-md bg-[#300976] px-4 text-xs text-white hover:bg-[#26055f]"
-          disabled={loading || !hasPendingChanges}
-          onClick={submitChanges}
-        >
-          Submit
-        </Button>
-      </div>
-    </Card>
-  );
+    yield put(successAction(response.data));
+    action.resolve?.({ status: true, data: response.data });
+  } catch (error: unknown) {
+    const message = getErrorMessage(error);
+    action.reject?.({ status: false, message });
+    yield put(roleManagementRequestFailure(message));
+  }
 }
+
+function* handleFetchRoleFunctions(
+  action: AsyncAction<RoleFunctionListRequest>,
+): Generator<unknown, void, RoleManagementApiResponse<RoleFunctionData>> {
+  yield* handleRequest(action, fetchRoleFunctionList, fetchRoleFunctionListSuccess);
+}
+
+function* handleUpdateRoleFunctions(
+  action: AsyncAction<RoleFunctionListRequest & { action: "MAP" | "UNMAP"; functionIds: string[] }>,
+): Generator<unknown, void, RoleManagementApiResponse<RoleFunctionData>> {
+  yield* handleRequest(action, updateRoleFunctionMapping, updateRoleFunctionMappingSuccess);
+}
+
+function* handleFetchSecondaryRoles(
+  action: AsyncAction<SecondaryRoleListRequest>,
+): Generator<unknown, void, RoleManagementApiResponse<SecondaryRoleData>> {
+  yield* handleRequest(action, fetchSecondaryRoleAssignments, fetchSecondaryRoleAssignmentsSuccess);
+}
+
+function* handleCreateSecondaryRole(
+  action: AsyncAction<SecondaryRoleCreateRequest>,
+): Generator<unknown, void, RoleManagementApiResponse<SecondaryRoleData>> {
+  yield* handleRequest(action, createSecondaryRoleAssignment, createSecondaryRoleAssignmentSuccess);
+}
+
+export function* watchRoleManagement() {
+  yield all([
+    takeLatest(fetchRoleFunctionListStart.type, handleFetchRoleFunctions),
+    takeLatest(updateRoleFunctionMappingStart.type, handleUpdateRoleFunctions),
+    takeLatest(fetchSecondaryRoleAssignmentsStart.type, handleFetchSecondaryRoles),
+    takeLatest(createSecondaryRoleAssignmentStart.type, handleCreateSecondaryRole),
+  ]);
+}
+
+// filterTabs.tsx
+
+// default state ka
+ if (currentStage === "ROLE_FUNCTION_MAPPING") {
+      setFormData({
+        roleId: "",
+        roleStatus: "",
+        authorizationStatus: "",
+      });
+    } else if (currentStage === "SECONDARY_ROLE_ASSIGNMENT") {
+      setFormData({
+        primaryAdId: "",
+        primaryName: "",
+        primaryRole: "",
+        secondaryRole: "",
+        secondaryAdId: "",
+        secondaryName: "",
+        authorizationStatus: "",
+      });
+    }
+
+// disable ka
+if (currentStage === "ROLE_FUNCTION_MAPPING") {
+      return !formData.roleId && !formData.roleStatus && !formData.authorizationStatus;
+    }
+    if (currentStage === "SECONDARY_ROLE_ASSIGNMENT") {
+      return (
+        !formData.primaryAdId &&
+        !formData.primaryName &&
+        !formData.primaryRole &&
+        !formData.secondaryRole &&
+        !formData.secondaryAdId &&
+        !formData.secondaryName &&
+        !formData.authorizationStatus
+      );
+    }
+
+// tsx code 
+
+currentStage === "ROLE_FUNCTION_MAPPING" ? (
+          <>
+            <SelectField
+              label="Role Status"
+              data={statusData}
+              selected={formData.roleStatus || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, roleStatus: value }))
+              }
+            />
+            <SelectField
+              label="Role"
+              data={roleData}
+              selected={formData.roleId || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, roleId: value }))
+              }
+            />
+            <SelectField
+              label="Authorization Status"
+              data={authStatusData}
+              selected={formData.authorizationStatus || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, authorizationStatus: value }))
+              }
+            />
+          </>
+        ) : currentStage === "SECONDARY_ROLE_ASSIGNMENT" ? (
+          <>
+            <InputField
+              label="Primary AD ID"
+              value={formData.primaryAdId || ""}
+              onChange={(event: any) =>
+                setFormData((previous: any) => ({ ...previous, primaryAdId: event.target.value }))
+              }
+            />
+            <InputField
+              label="Primary Name"
+              value={formData.primaryName || ""}
+              onChange={(event: any) =>
+                setFormData((previous: any) => ({ ...previous, primaryName: event.target.value }))
+              }
+            />
+            <SelectField
+              label="Primary Role"
+              data={roleData}
+              selected={formData.primaryRole || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, primaryRole: value }))
+              }
+            />
+            <SelectField
+              label="Secondary Role"
+              data={roleData}
+              selected={formData.secondaryRole || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, secondaryRole: value }))
+              }
+            />
+            <InputField
+              label="Secondary AD ID"
+              value={formData.secondaryAdId || ""}
+              onChange={(event: any) =>
+                setFormData((previous: any) => ({ ...previous, secondaryAdId: event.target.value }))
+              }
+            />
+            <InputField
+              label="Secondary Name"
+              value={formData.secondaryName || ""}
+              onChange={(event: any) =>
+                setFormData((previous: any) => ({ ...previous, secondaryName: event.target.value }))
+              }
+            />
+            <SelectField
+              label="Authorization Status"
+              data={authStatusData}
+              selected={formData.authorizationStatus || ""}
+              onChange={(value: string) =>
+                setFormData((previous: any) => ({ ...previous, authorizationStatus: value }))
+              }
+            />
+          </>
+        )
+
+
+
+
+
+
