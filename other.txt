@@ -1,109 +1,196 @@
-import { useEffect, useRef } from "react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { ChevronsLeft, ChevronsRight } from "lucide-react";
+import SelectableListCard from "@/core/components/selectableListCard";
+import { Button } from "@/core/elements/schButton";
 import { Card } from "@/core/elements/card";
+import { CommonSearchFilter } from "@/core/modules/filterTabs";
+import {
+  fetchRoleFunctionListStart,
+  updateRoleFunctionMappingStart,
+} from "@/redux/slices/roleManagementSlice";
+import { dispatchWithPromise, showToast } from "@/utils/helper";
+import { useToast } from "@/hooks/use-toast";
+import type { RootState } from "@/redux/store";
+import type { RoleFunction, RoleFunctionListRequest } from "@/redux/slices/roleManagementSlice";
 
-type SelectableListCardProps<T> = {
-  title: string;
-  subtitle?: string;
-  columnTitles?: [string, string];
-  items: T[];
-  selectedItems: string[];
-  getItemKey: (item: T) => string;
-  renderItem: (item: T) => ReactNode;
-  onSelectedItemsChange: Dispatch<SetStateAction<string[]>>;
-  disabled?: boolean;
-  emptyMessage?: string;
+const initialFilters = {
+  roleId: "ONBOARDING_MANAGER",
+  roleStatus: "",
+  authorizationStatus: "",
 };
 
-const SelectableListCard = <T,>({
-  title,
-  subtitle,
-  columnTitles,
-  items,
-  selectedItems,
-  getItemKey,
-  renderItem,
-  onSelectedItemsChange,
-  disabled = false,
-  emptyMessage = "No items found.",
-}: SelectableListCardProps<T>) => {
-  const selectAllRef = useRef<HTMLInputElement>(null);
-  const itemKeys = items.map(getItemKey);
-  const selectedCount = itemKeys.filter((key) => selectedItems.includes(key)).length;
-  const allSelected = itemKeys.length > 0 && selectedCount === itemKeys.length;
-  const partiallySelected = selectedCount > 0 && !allSelected;
+export default function RoleToFunctionMapping() {
+  const dispatch = useDispatch();
+  const { toast } = useToast();
+  const { roleFunctionData, loading } = useSelector((state: RootState) => state.roleManagement);
+  const [filters, setFilters] = useState(initialFilters);
+  const [draftUnmappedFunctions, setDraftUnmappedFunctions] = useState<RoleFunction[]>([]);
+  const [draftMappedFunctions, setDraftMappedFunctions] = useState<RoleFunction[]>([]);
+  const [selectedUnmapped, setSelectedUnmapped] = useState<string[]>([]);
+  const [selectedMapped, setSelectedMapped] = useState<string[]>([]);
 
   useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = partiallySelected;
+    setDraftUnmappedFunctions(roleFunctionData?.unmappedFunctions || []);
+    setDraftMappedFunctions(roleFunctionData?.mappedFunctions || []);
+    setSelectedUnmapped([]);
+    setSelectedMapped([]);
+  }, [roleFunctionData]);
+
+  const fetchData = useCallback(
+    (payload: RoleFunctionListRequest) =>
+      dispatchWithPromise({ dispatch, action: fetchRoleFunctionListStart(payload) }),
+    [dispatch],
+  );
+
+  useEffect(() => {
+    fetchData(initialFilters).catch((error: unknown) =>
+      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to load role functions."),
+    );
+  }, [fetchData, toast]);
+
+  const runSearch = useCallback((searchFilters: RoleFunctionListRequest) => {
+    fetchData(searchFilters).catch((error: unknown) =>
+      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to load role functions."),
+    );
+  }, [fetchData, toast]);
+
+  const moveFunctions = (action: "MAP" | "UNMAP", functionIds: string[]) => {
+    if (!functionIds.length) {
+      showToast(toast, "failure", `Select at least one function to ${action.toLowerCase()}.`);
+      return;
     }
-  }, [partiallySelected]);
+
+    if (action === "MAP") {
+      const selectedFunctions = draftUnmappedFunctions.filter((item) => functionIds.includes(item.functionId));
+      setDraftUnmappedFunctions((items) => items.filter((item) => !functionIds.includes(item.functionId)));
+      setDraftMappedFunctions((items) => [...items, ...selectedFunctions]);
+    } else {
+      const selectedFunctions = draftMappedFunctions.filter((item) => functionIds.includes(item.functionId));
+      setDraftMappedFunctions((items) => items.filter((item) => !functionIds.includes(item.functionId)));
+      setDraftUnmappedFunctions((items) => [...items, ...selectedFunctions]);
+    }
+
+    setSelectedUnmapped([]);
+    setSelectedMapped([]);
+  };
+
+  const originalMappedIds = new Set((roleFunctionData?.mappedFunctions || []).map((item) => item.functionId));
+  const draftMappedIds = new Set(draftMappedFunctions.map((item) => item.functionId));
+  const pendingMapIds = draftMappedFunctions
+    .filter((item) => !originalMappedIds.has(item.functionId))
+    .map((item) => item.functionId);
+  const pendingUnmapIds = (roleFunctionData?.mappedFunctions || [])
+    .filter((item) => !draftMappedIds.has(item.functionId))
+    .map((item) => item.functionId);
+  const hasPendingChanges = pendingMapIds.length > 0 || pendingUnmapIds.length > 0;
+
+  const submitChanges = async () => {
+    const updates = [
+      ...(pendingMapIds.length ? [{ action: "MAP" as const, functionIds: pendingMapIds }] : []),
+      ...(pendingUnmapIds.length ? [{ action: "UNMAP" as const, functionIds: pendingUnmapIds }] : []),
+    ];
+
+    try {
+      for (const update of updates) {
+        await dispatchWithPromise({
+          dispatch,
+          action: updateRoleFunctionMappingStart({
+            ...filters,
+            ...update,
+          }),
+        });
+      }
+      setSelectedUnmapped([]);
+      setSelectedMapped([]);
+      showToast(toast, "success", "Function mappings submitted successfully.");
+    } catch (error: unknown) {
+      showToast(toast, "failure", error instanceof Error ? error.message : "Unable to submit function mappings.");
+    }
+  };
 
   return (
-    <Card className="w-full lg:w-1/2 max-w-[600px] rounded-lg shadow-[0px_4px_4px_0px_#00000040] pb-4">
-      <h3 className="rounded-lg bg-[#E5DEFF] p-3 text-center text-[1rem] font-semibold">
-        {title}
-      </h3>
-      {subtitle && <p className="px-4 pt-3 text-center text-sm text-gray-600">{subtitle}</p>}
+    <Card className="mt-4 mb-4 flex flex-col gap-4 overflow-auto rounded px-4 pb-4 shadow-[0px_4px_4px_0px_#00000040]">
+      <CommonSearchFilter
+        formData={filters}
+        setFormData={setFilters}
+        onSearch={runSearch}
+        setCurrentPage={() => {}}
+        setLimit={() => {}}
+        onReset={() => {
+          setFilters(initialFilters);
+          runSearch(initialFilters);
+        }}
+        loading={loading}
+        stageName="ROLE_FUNCTION_MAPPING"
+        statusData={roleFunctionData?.roleStatusOptions || []}
+        roleData={roleFunctionData?.roleOptions || []}
+        authStatusData={roleFunctionData?.authorizationStatusOptions || []}
+      />
 
-      <div className="flex items-center px-4 pt-3">
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            ref={selectAllRef}
-            type="checkbox"
-            aria-label={`Select all ${title}`}
-            className="h-[14px] w-[14px] border-2 border-[#1D1B20]"
-            checked={allSelected}
-            disabled={disabled || itemKeys.length === 0}
-            onChange={(event) => {
-              onSelectedItemsChange(event.target.checked ? itemKeys : []);
-            }}
-          />
-          Select all
-        </label>
+      <div className="flex flex-col items-center justify-center gap-4 lg:flex-row lg:items-stretch">
+        <SelectableListCard
+          title="Unmapped Functions"
+          items={draftUnmappedFunctions}
+          selectedItems={selectedUnmapped}
+          getItemKey={(item) => item.functionId}
+          renderItem={(item) => (
+            <div className="grid w-full grid-cols-2 gap-2">
+              <span className="font-medium">{item.functionName}</span>
+              <span className="text-sm text-gray-600">{item.description}</span>
+            </div>
+          )}
+          onSelectedItemsChange={setSelectedUnmapped}
+          disabled={loading}
+        />
+
+        <div className="flex flex-row items-center gap-3 lg:flex-col lg:justify-center">
+          <Button
+            type="button"
+            className="h-8 min-w-[72px] rounded-md bg-[#300976] px-3 text-xs text-white hover:bg-[#26055f]"
+            disabled={loading || selectedUnmapped.length === 0}
+            onClick={() => moveFunctions("MAP", selectedUnmapped)}
+          >
+            <ChevronsRight />
+            Add
+          </Button>
+          <Button
+            type="button"
+            className="h-8 min-w-[72px] rounded-md bg-[#300976] px-3 text-xs text-white hover:bg-[#26055f]"
+            disabled={loading || selectedMapped.length === 0}
+            onClick={() => moveFunctions("UNMAP", selectedMapped)}
+          >
+            <ChevronsLeft />
+            Remove
+          </Button>
+        </div>
+
+        <SelectableListCard
+          title="Mapped Functions"
+          items={draftMappedFunctions}
+          selectedItems={selectedMapped}
+          getItemKey={(item) => item.functionId}
+          renderItem={(item) => (
+            <div className="grid w-full grid-cols-2 gap-2">
+              <span className="font-medium">{item.functionName}</span>
+              <span className="text-sm text-gray-600">{item.description}</span>
+            </div>
+          )}
+          onSelectedItemsChange={setSelectedMapped}
+          disabled={loading}
+        />
       </div>
 
-      <div className="customScrollbarWidth h-[280px] overflow-y-auto px-4 lg:h-[380px]">
-        {columnTitles &&(
-          <div className="sticky top-0 m-4 grid grid-cols-2 border-b border-[#CDCDCD] bg-white py-3">
-            {columnTitles.map((columnTitle) => (
-              <label className="font-semibold" key={columnTitle}>
-                {columnTitle}
-              </label>
-            ))}
-          </div>
-        )}
-
-        {items.length > 0 ? items.map((item) => {
-          const key = getItemKey(item);
-          return (
-            <div key={key} className="flex items-center space-x-2 border-b border-[#CDCDCD] py-3">
-              <label className="flex w-full items-center">
-                <input
-                  type="checkbox"
-                  id={`selectable-item-${key}`}
-                  className="mr-2 h-[14px] w-[14px] border-2 border-[#1D1B20]"
-                  checked={selectedItems.includes(key)}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    onSelectedItemsChange((previous) =>
-                      checked
-                        ? previous.includes(key) ? previous : [...previous, key]
-                        : previous.filter((selectedKey) => selectedKey !== key),
-                    );
-                  }}
-                />
-                {renderItem(item)}
-              </label>
-            </div>
-          );
-        }) : (
-          <p className="px-4 py-8 text-center text-sm text-gray-500">{emptyMessage}</p>
-        )}
+      <div className="flex justify-center">
+        <Button
+          type="button"
+          className="h-8 rounded-md bg-[#300976] px-4 text-xs text-white hover:bg-[#26055f]"
+          disabled={loading || !hasPendingChanges}
+          onClick={submitChanges}
+        >
+          Submit
+        </Button>
       </div>
     </Card>
   );
-};
-
-export default SelectableListCard;
+}
