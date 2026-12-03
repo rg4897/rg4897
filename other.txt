@@ -1,233 +1,109 @@
-// reusableFilterTabs.tsx
+import { useEffect, useRef } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Card } from "@/core/elements/card";
 
-import { useState } from "react";
-import type { ChangeEvent } from "react";
-import { format, isValid, parse } from "date-fns";
-import { Input } from "@/core/elements/input";
-import { Button } from "@/core/elements/schButton";
-import SelectWithLabel from "@/core/elements/selectWithLabel";
-import { DatePicker } from "@/core/modules/datePicker";
-import { Transaction } from "@/utils/constants/pageContents";
-
-type FilterOption = {
-  value: string;
-  label: string;
+type SelectableListCardProps<T> = {
+  title: string;
+  subtitle?: string;
+  columnTitles?: [string, string];
+  items: T[];
+  selectedItems: string[];
+  getItemKey: (item: T) => string;
+  renderItem: (item: T) => ReactNode;
+  onSelectedItemsChange: Dispatch<SetStateAction<string[]>>;
+  disabled?: boolean;
+  emptyMessage?: string;
 };
 
-export type FilterField =
-  | {
-      name: string;
-      label: string;
-      type: "text";
-      placeholder?: string;
+const SelectableListCard = <T,>({
+  title,
+  subtitle,
+  columnTitles,
+  items,
+  selectedItems,
+  getItemKey,
+  renderItem,
+  onSelectedItemsChange,
+  disabled = false,
+  emptyMessage = "No items found.",
+}: SelectableListCardProps<T>) => {
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const itemKeys = items.map(getItemKey);
+  const selectedCount = itemKeys.filter((key) => selectedItems.includes(key)).length;
+  const allSelected = itemKeys.length > 0 && selectedCount === itemKeys.length;
+  const partiallySelected = selectedCount > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = partiallySelected;
     }
-  | {
-      name: string;
-      label: string;
-      type: "select";
-      options: FilterOption[];
-      placeholder?: string;
-    }
-  | {
-      name: string;
-      label: string;
-      type: "date";
-      dateFormat?: string;
-      placeholder?: string;
-    };
-
-export type FilterData = Record<string, unknown>;
-
-export interface ReusableFilterTabsProps {
-  fields: FilterField[];
-  formData: FilterData;
-  setFormData: (
-    data: FilterData | ((previous: FilterData) => FilterData)
-  ) => void;
-  onSearch: (filterData: FilterData, page?: number, size?: number) => void;
-  onReset: () => void;
-  errorMessage?: string;
-}
-
-const fieldClassName = "flex flex-col w-full sm:w-36 mb-2";
-const controlClassName =
-  "!h-9 !rounded-xl border-2 border-gray-200 text-sm";
-
-export default function ReusableFilterTabs({
-  fields,
-  formData,
-  setFormData,
-  onSearch,
-  onReset,
-  errorMessage = "Please enter at least one field to search",
-}: ReusableFilterTabsProps) {
-  const [isFilterEmpty, setIsFilterEmpty] = useState(false);
-
-  const updateField = (name: string, value: unknown) => {
-    setIsFilterEmpty(false);
-    setFormData((previous) =>
-      Object.is(previous[name], value)
-        ? previous
-        : {
-            ...previous,
-            [name]: value,
-          }
-    );
-  };
-
-  const handleSearch = () => {
-    const hasFilterValue = fields.some((field) => {
-      const value = formData[field.name];
-      return value !== null && value !== undefined && value !== "";
-    });
-
-    if (!hasFilterValue) {
-      setIsFilterEmpty(true);
-      return;
-    }
-
-    setIsFilterEmpty(false);
-    onSearch(formData, 1, 25);
-  };
-
-  const renderField = (field: FilterField) => {
-    if (field.type === "text") {
-      return (
-        <div className={fieldClassName} key={field.name}>
-          <label className="mb-1 text-sm font-medium">{field.label}</label>
-          <Input
-            value={
-              typeof formData[field.name] === "string"
-                ? (formData[field.name] as string)
-                : ""
-            }
-            placeholder={field.placeholder}
-            onChange={(event: ChangeEvent<HTMLInputElement>) =>
-              updateField(field.name, event.target.value)
-            }
-            className="rounded-xl border-2 border-gray-200 focus:!border-purple-900 focus:!ring-0 focus-visible:!border-purple-900"
-            maxLength={150}
-          />
-        </div>
-      );
-    }
-
-    if (field.type === "select") {
-      return (
-        <div className={fieldClassName} key={field.name}>
-          <label className="mb-1 text-sm font-medium">{field.label}</label>
-          <SelectWithLabel
-            data={field.options}
-            placeholder={field.placeholder || field.label}
-            selected={
-              typeof formData[field.name] === "string"
-                ? formData[field.name]
-                : ""
-            }
-            onChange={(value: string) => updateField(field.name, value)}
-            className={`${controlClassName} !w-full`}
-            isError={false}
-          />
-        </div>
-      );
-    }
-
-    const dateFormat = field.dateFormat || "dd MMM yyyy";
-    const storedDate = formData[field.name];
-    const parsedDate =
-      typeof storedDate === "string"
-        ? parse(storedDate, dateFormat, new Date())
-        : undefined;
-
-    return (
-      <div className={fieldClassName} key={field.name}>
-        <label className="mb-1 text-sm font-medium">{field.label}</label>
-        <DatePicker
-          placeholder={field.placeholder || "Select Date"}
-          defaultDate={parsedDate && isValid(parsedDate) ? parsedDate : undefined}
-          onSelectedDate={(date: Date | undefined) =>
-            updateField(field.name, date ? format(date, dateFormat) : null)
-          }
-          className="w-full sm:!w-36"
-          buttonClassName="!h-9 !rounded-xl border-2 border-gray-200"
-        />
-      </div>
-    );
-  };
+  }, [partiallySelected]);
 
   return (
-    <>
-      <form
-        className="gap-2 mt-3 flex items-end flex-wrap sm:space-x-4 filter-wrapper w-full"
-        onSubmit={(event) => {
-          event.preventDefault();
-          handleSearch();
-        }}
-      >
-        {fields.map(renderField)}
+    <Card className="w-full lg:w-1/2 max-w-[600px] rounded-lg shadow-[0px_4px_4px_0px_#00000040] pb-4">
+      <h3 className="rounded-lg bg-[#E5DEFF] p-3 text-center text-[1rem] font-semibold">
+        {title}
+      </h3>
+      {subtitle && <p className="px-4 pt-3 text-center text-sm text-gray-600">{subtitle}</p>}
 
-        <Button
-          type="button"
-          className="bg-custom-blue text-white px-4 py-2 rounded-xl text-sm hover:bg-custom-blue focus:!outline-none focus:!border-none hover:!border-none w-[6rem] h-[2.37rem] mb-2"
-          onClick={handleSearch}
-        >
-          {Transaction.buttons.search}
-        </Button>
+      <div className="flex items-center px-4 pt-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            ref={selectAllRef}
+            type="checkbox"
+            aria-label={`Select all ${title}`}
+            className="h-[14px] w-[14px] border-2 border-[#1D1B20]"
+            checked={allSelected}
+            disabled={disabled || itemKeys.length === 0}
+            onChange={(event) => {
+              onSelectedItemsChange(event.target.checked ? itemKeys : []);
+            }}
+          />
+          Select all
+        </label>
+      </div>
 
-        <Button
-          type="button"
-          className="bg-gray-200 text-gray-800 px-4 py-2 rounded-xl text-sm hover:bg-gray-300 focus:!outline-none focus:!border-none hover:!border-none w-[6rem] h-[2.37rem] ml-4 mb-2"
-          onClick={() => {
-            setIsFilterEmpty(false);
-            onReset();
-          }}
-        >
-          {Transaction.buttons.reset}
-        </Button>
-      </form>
+      <div className="customScrollbarWidth h-[280px] overflow-y-auto px-4 lg:h-[380px]">
+        {columnTitles &&(
+          <div className="sticky top-0 m-4 grid grid-cols-2 border-b border-[#CDCDCD] bg-white py-3">
+            {columnTitles.map((columnTitle) => (
+              <label className="font-semibold" key={columnTitle}>
+                {columnTitle}
+              </label>
+            ))}
+          </div>
+        )}
 
-      {isFilterEmpty && (
-        <p className="text-sm font-[500] text-red-500 mt-1">{errorMessage}</p>
-      )}
-
-      <hr className="mb-8 mt-4 border-gray-300" />
-    </>
+        {items.length > 0 ? items.map((item) => {
+          const key = getItemKey(item);
+          return (
+            <div key={key} className="flex items-center space-x-2 border-b border-[#CDCDCD] py-3">
+              <label className="flex w-full items-center">
+                <input
+                  type="checkbox"
+                  id={`selectable-item-${key}`}
+                  className="mr-2 h-[14px] w-[14px] border-2 border-[#1D1B20]"
+                  checked={selectedItems.includes(key)}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    onSelectedItemsChange((previous) =>
+                      checked
+                        ? previous.includes(key) ? previous : [...previous, key]
+                        : previous.filter((selectedKey) => selectedKey !== key),
+                    );
+                  }}
+                />
+                {renderItem(item)}
+              </label>
+            </div>
+          );
+        }) : (
+          <p className="px-4 py-8 text-center text-sm text-gray-500">{emptyMessage}</p>
+        )}
+      </div>
+    </Card>
   );
-}
+};
 
-// ManageSuperAdminFilter.tsx
-
-import ReusableFilterTabs, {
-  FilterField,
-  ReusableFilterTabsProps,
-} from "@/core/modules/reusableFilterTabs";
-import { groupStatusOptions } from "@/utils/constants";
-
-const superAdminFilterFields: FilterField[] = [
-  { name: "adId", label: "AD ID", type: "text" },
-  { name: "superAdminName", label: "Super Admin Name", type: "text" },
-  { name: "designation", label: "Designation", type: "text" },
-  {
-    name: "createdDate",
-    label: "Created Date",
-    type: "date",
-    dateFormat: "dd MMM yyyy",
-  },
-  {
-    name: "status",
-    label: "Status",
-    type: "select",
-    options: groupStatusOptions,
-  },
-];
-
-export default function ManageSuperAdminFilter(
-  props: Pick<
-    ReusableFilterTabsProps,
-    "formData" | "setFormData" | "onSearch" | "onReset"
-  >
-) {
-  return <ReusableFilterTabs fields={superAdminFilterFields} {...props} />;
-}
-
-//
+export default SelectableListCard;
