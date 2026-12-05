@@ -1,385 +1,532 @@
-// role management slice
-import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-
-export interface RoleOption {
-  value: string;
-  label: string;
-}
-
-export interface RoleFunction {
-  functionId: string;
-  functionName: string;
-  description: string;
-}
-
-export interface RoleFunctionData {
-  roleId: string;
-  groupName: string;
-  roleStatus: string;
-  authorizationStatus: string;
-  roleOptions: RoleOption[];
-  roleStatusOptions: RoleOption[];
-  authorizationStatusOptions: RoleOption[];
-  unmappedFunctions: RoleFunction[];
-  mappedFunctions: RoleFunction[];
-}
-
-export interface RoleFunctionListRequest {
-  roleId?: string;
-  roleStatus?: string;
-  authorizationStatus?: string;
-}
-
-export interface SecondaryRoleUser {
-  adId: string;
-  name: string;
-}
-
-export interface SecondaryRoleAssignment {
-  assignmentId: string;
-  primaryAdId: string;
-  primaryName: string;
-  primaryRole: string;
-  primaryRoleName: string;
-  secondaryRole: string;
-  secondaryRoleName: string;
-  secondaryAdId: string;
-  secondaryName: string;
-  userType: string;
-  authorizationStatus: string;
-  fromDate: string;
-  toDate: string;
-  remarks: string;
-}
-
-export interface SecondaryRoleData {
-  roleOptions: RoleOption[];
-  userOptions: SecondaryRoleUser[];
-  userTypeOptions: RoleOption[];
-  authorizationStatusOptions: RoleOption[];
-  records: SecondaryRoleAssignment[];
-}
-
-export interface SecondaryRoleListRequest {
-  primaryAdId?: string;
-  primaryName?: string;
-  primaryRole?: string;
-  secondaryRole?: string;
-  secondaryAdId?: string;
-  secondaryName?: string;
-  authorizationStatus?: string;
-}
-
-export interface SecondaryRoleCreateRequest {
-  primaryAdId: string;
-  primaryName: string;
-  primaryRole: string;
-  secondaryRole: string;
-  secondaryAdId: string;
-  secondaryName: string;
-  userType: string;
-  fromDate: string;
-  toDate: string;
-  remarks: string;
-}
-
-interface RoleManagementState {
-  roleFunctionData: RoleFunctionData | null;
-  secondaryRoleData: SecondaryRoleData | null;
-  loading: boolean;
-  error: string | null;
-}
-
-const initialState: RoleManagementState = {
-  roleFunctionData: null,
-  secondaryRoleData: null,
-  loading: false,
-  error: null,
-};
-
-const roleManagementSlice = createSlice({
-  name: "roleManagement",
-  initialState,
-  reducers: {
-    fetchRoleFunctionListStart: (state, action: PayloadAction<RoleFunctionListRequest>) => {
-      void action.payload;
-      state.loading = true;
-      state.error = null;
-    },
-    fetchRoleFunctionListSuccess: (state, action: PayloadAction<RoleFunctionData>) => {
-      state.roleFunctionData = action.payload;
-      state.loading = false;
-    },
-    updateRoleFunctionMappingStart: (state, action: PayloadAction<RoleFunctionListRequest & { action: "MAP" | "UNMAP"; functionIds: string[] }>) => {
-      void action.payload;
-      state.loading = true;
-      state.error = null;
-    },
-    updateRoleFunctionMappingSuccess: (state, action: PayloadAction<RoleFunctionData>) => {
-      state.roleFunctionData = action.payload;
-      state.loading = false;
-    },
-    fetchSecondaryRoleAssignmentsStart: (state, action: PayloadAction<SecondaryRoleListRequest>) => {
-      void action.payload;
-      state.loading = true;
-      state.error = null;
-    },
-    fetchSecondaryRoleAssignmentsSuccess: (state, action: PayloadAction<SecondaryRoleData>) => {
-      state.secondaryRoleData = action.payload;
-      state.loading = false;
-    },
-    createSecondaryRoleAssignmentStart: (state, action: PayloadAction<SecondaryRoleCreateRequest>) => {
-      void action.payload;
-      state.loading = true;
-      state.error = null;
-    },
-    createSecondaryRoleAssignmentSuccess: (state, action: PayloadAction<SecondaryRoleData>) => {
-      state.secondaryRoleData = action.payload;
-      state.loading = false;
-    },
-    roleManagementRequestFailure: (state, action: PayloadAction<string>) => {
-      state.loading = false;
-      state.error = action.payload;
-    },
-  },
-});
-
-export const {
-  fetchRoleFunctionListStart,
-  fetchRoleFunctionListSuccess,
-  updateRoleFunctionMappingStart,
-  updateRoleFunctionMappingSuccess,
-  fetchSecondaryRoleAssignmentsStart,
-  fetchSecondaryRoleAssignmentsSuccess,
-  createSecondaryRoleAssignmentStart,
-  createSecondaryRoleAssignmentSuccess,
-  roleManagementRequestFailure,
-} = roleManagementSlice.actions;
-
-export default roleManagementSlice.reducer;
-
-// role management saga
-
-import type { ActionCreatorWithPayload, PayloadAction } from "@reduxjs/toolkit";
-import { all, call, put, takeLatest } from "redux-saga/effects";
-import {
-  createSecondaryRoleAssignment,
-  fetchRoleFunctionList,
-  fetchSecondaryRoleAssignments,
-  RoleManagementApiResponse,
-  updateRoleFunctionMapping,
-} from "@/services/handlers/roleManagementAPI";
+// SecondaryRoleAssignment.tsx
+import { useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Plus } from "lucide-react";
+import { Button } from "@/core/elements/schButton";
+import GenericMifList from "@/core/components/genericMifList";
+import { CommonSearchFilter } from "@/core/modules/filterTabs";
 import {
   createSecondaryRoleAssignmentStart,
-  createSecondaryRoleAssignmentSuccess,
-  fetchRoleFunctionListStart,
-  fetchRoleFunctionListSuccess,
   fetchSecondaryRoleAssignmentsStart,
-  fetchSecondaryRoleAssignmentsSuccess,
-  roleManagementRequestFailure,
-  updateRoleFunctionMappingStart,
-  updateRoleFunctionMappingSuccess,
-  RoleFunctionData,
-  RoleFunctionListRequest,
+} from "@/redux/slices/roleManagementSlice";
+import type { RootState } from "@/redux/store";
+import type {
+  RoleOption,
   SecondaryRoleCreateRequest,
-  SecondaryRoleData,
   SecondaryRoleListRequest,
 } from "@/redux/slices/roleManagementSlice";
+import SecondaryRoleAssignmentDrawer from "@/core/modules/drawer/createSecondaryRoleDrawer";
+import { useToast } from "@/hooks/use-toast";
+import { dispatchWithPromise, showToast } from "@/utils/helper";
+import type { CreateSecondaryRoleFormData } from "@/utils/schemas/userRoleManagementSchema";
 
-type PromiseResult = { status: boolean; data?: unknown; message?: string };
-type AsyncAction<T> = PayloadAction<T> & {
-  resolve?: (result: PromiseResult) => void;
-  reject?: (error: { status: false; message: string }) => void;
+const initialFilters = {
+  primaryAdId: "",
+  primaryName: "",
+  primaryRole: "",
+  secondaryRole: "",
+  secondaryAdId: "",
+  secondaryName: "",
+  authorizationStatus: "",
 };
 
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
-    return error.message;
-  }
-  return "Request failed.";
+const tableHeaders = [
+  { name: "Primary AD ID", column: "primaryAdId" },
+  { name: "Primary Name", column: "primaryName" },
+  { name: "Primary Role", column: "primaryRoleName" },
+  { name: "Secondary Role", column: "secondaryRoleName" },
+  { name: "Secondary AD ID", column: "secondaryAdId" },
+  { name: "Secondary Name", column: "secondaryName" },
+  { name: "User Type", column: "userType" },
+  { name: "Authorization Status", column: "authorizationStatus" },
+  { name: "From Date", column: "fromDate" },
+  { name: "To Date", column: "toDate" },
+  { name: "Remarks", column: "remarks" },
+];
+
+export default function SecondaryRoleAssignment() {
+  const dispatch = useDispatch();
+  const { toast } = useToast();
+  const { secondaryRoleData } = useSelector(
+    (state: RootState) => state.roleManagement,
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const roleOptions: RoleOption[] = secondaryRoleData?.roleOptions || [];
+
+  const handleAssignmentSubmit = async (data: CreateSecondaryRoleFormData) => {
+    const request: SecondaryRoleCreateRequest = {
+      ...data,
+      primaryName:
+        secondaryRoleData?.userOptions.find((user) => user.adId === data.primaryAdId)
+          ?.name || "",
+      secondaryName:
+        secondaryRoleData?.userOptions.find((user) => user.adId === data.secondaryAdId)
+          ?.name || "",
+    };
+
+    try {
+      await dispatchWithPromise({
+        dispatch,
+        action: createSecondaryRoleAssignmentStart(request),
+      });
+      showToast(toast, "success", "Secondary role assignment created.");
+      return true;
+    } catch (error: unknown) {
+      showToast(
+        toast,
+        "failure",
+        error instanceof Error
+          ? error.message
+          : "Unable to create the secondary role assignment.",
+      );
+      return false;
+    }
+  };
+
+  return (
+    <>
+      <GenericMifList
+        reduxSelector={(state: RootState) => ({
+          mifList: state.roleManagement.secondaryRoleData?.records || [],
+          total: state.roleManagement.secondaryRoleData?.records.length || 0,
+        })}
+        fetchAction={({ payload }: { payload: SecondaryRoleListRequest }) =>
+          fetchSecondaryRoleAssignmentsStart(payload)
+        }
+        initialFilterData={initialFilters}
+        stageName="SECONDARY_ROLE_ASSIGNMENT"
+        tableHeaders={tableHeaders}
+        customFilter={({
+          formData,
+          setFormData,
+          onSearch,
+          onReset,
+          loading,
+        }) => (
+          <CommonSearchFilter
+            formData={formData}
+            setFormData={setFormData}
+            onSearch={onSearch}
+            setCurrentPage={() => {}}
+            setLimit={() => {}}
+            onReset={onReset}
+            loading={loading}
+            stageName="SECONDARY_ROLE_ASSIGNMENT"
+            roleData={roleOptions}
+            authStatusData={secondaryRoleData?.authorizationStatusOptions || []}
+            rightAction={
+              <Button
+                type="button"
+                className="gap-2"
+                onClick={() => setDrawerOpen(true)}
+              >
+                <Plus className="size-4" /> Assign Secondary Role
+              </Button>
+            }
+          />
+        )}
+      />
+
+      <SecondaryRoleAssignmentDrawer
+        drawerOpen={drawerOpen}
+        setDrawerOpen={setDrawerOpen}
+        onSubmit={handleAssignmentSubmit}
+        initialData={null}
+        mode="create"
+      />
+    </>
+  );
 }
 
-function* handleRequest<TPayload, TData>(
-  action: AsyncAction<TPayload>,
-  api: (payload: TPayload) => Promise<RoleManagementApiResponse<TData>>,
-  successAction: ActionCreatorWithPayload<TData>,
-): Generator<unknown, void, RoleManagementApiResponse<TData>> {
-  try {
-    const response = yield call(api, action.payload);
-    if (response.status !== 1 || response.data === undefined) {
-      const message = response.message || response.errors?.[0]?.errorMessage || "Request failed.";
-      action.reject?.({ status: false, message });
-      yield put(roleManagementRequestFailure(message));
+// Zod Schema
+
+export const createSecondaryRoleSchema = z
+  .object({
+    primaryRole: z.string().trim().min(1, { message: "Primary Role is required" }),
+    primaryAdId: z.string().trim().min(1, { message: "Primary AD ID is required" }),
+    secondaryRole: z.string().trim().min(1, { message: "Secondary Role is required" }),
+    secondaryAdId: z.string().trim().min(1, { message: "Secondary AD ID is required" }),
+    userType: z.string().trim().min(1, { message: "Admin/User is required" }),
+    fromDate: z.string().min(1, { message: "From Date is required" }),
+    toDate: z.string().min(1, { message: "To Date is required" }),
+    remarks: z.string().max(500, { message: "Remarks must not exceed 500 characters" }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.primaryAdId && data.primaryAdId === data.secondaryAdId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["secondaryAdId"],
+        message: "Primary and secondary users must be different",
+      });
+    }
+
+    if (data.fromDate && data.toDate && data.fromDate > data.toDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["toDate"],
+        message: "To Date must be on or after From Date",
+      });
+    }
+
+    const conflictingRolePair =
+      (data.primaryRole === "ONBOARDING_MANAGER" &&
+        data.secondaryRole === "RELATIONSHIP_MANAGER") ||
+      (data.primaryRole === "RELATIONSHIP_MANAGER" &&
+        data.secondaryRole === "ONBOARDING_MANAGER");
+
+    if (conflictingRolePair) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["secondaryRole"],
+        message: "Onboarding Manager and Relationship Manager cannot be assigned to each other",
+      });
+    }
+  });
+
+export type CreateSecondaryRoleFormData = z.infer<typeof createSecondaryRoleSchema>;
+
+
+
+// CreateSceondaryRoleDrawer.tsx
+import { useEffect, type Dispatch, type FC, type SetStateAction } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useSelector } from "react-redux";
+import { Button } from "@/core/elements/schButton";
+import { Input } from "@/core/elements/input";
+import SelectWithLabel from "@/core/elements/selectWithLabel";
+import CommonSheet from "@/core/elements/commonSheet";
+import type { RootState } from "@/redux/store";
+import type {
+  RoleOption,
+  SecondaryRoleAssignment,
+  SecondaryRoleUser,
+} from "@/redux/slices/roleManagementSlice";
+import {
+  createSecondaryRoleSchema,
+  type CreateSecondaryRoleFormData,
+} from "@/utils/schemas/userRoleManagementSchema";
+
+type DrawerProps = {
+  drawerOpen: boolean;
+  setDrawerOpen: Dispatch<SetStateAction<boolean>>;
+  onSubmit: (
+    data: CreateSecondaryRoleFormData,
+  ) => Promise<boolean | void> | boolean | void;
+  initialData?: SecondaryRoleAssignment | null;
+  mode: "create" | "modify";
+};
+
+const blankForm: CreateSecondaryRoleFormData = {
+  primaryRole: "",
+  primaryAdId: "",
+  secondaryRole: "",
+  secondaryAdId: "",
+  userType: "",
+  fromDate: "",
+  toDate: "",
+  remarks: "",
+};
+
+const SecondaryRoleAssignmentDrawer: FC<DrawerProps> = ({
+  drawerOpen,
+  setDrawerOpen,
+  onSubmit,
+  initialData,
+  mode,
+}) => {
+  const { secondaryRoleData, loading } = useSelector(
+    (state: RootState) => state.roleManagement,
+  );
+  const {
+    control,
+    handleSubmit,
+    reset,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateSecondaryRoleFormData>({
+    resolver: zodResolver(createSecondaryRoleSchema),
+    defaultValues: blankForm,
+  });
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+
+    if (mode === "modify" && initialData) {
+      reset({
+        primaryRole: initialData.primaryRole || "",
+        primaryAdId: initialData.primaryAdId || "",
+        secondaryRole: initialData.secondaryRole || "",
+        secondaryAdId: initialData.secondaryAdId || "",
+        userType: initialData.userType || "",
+        fromDate: initialData.fromDate || "",
+        toDate: initialData.toDate || "",
+        remarks: initialData.remarks || "",
+      });
+    } else {
+      reset(blankForm);
+    }
+  }, [drawerOpen, initialData, mode, reset]);
+
+  const users = secondaryRoleData?.userOptions || [];
+  const roleOptions: RoleOption[] = secondaryRoleData?.roleOptions || [];
+  const primaryAdId = watch("primaryAdId");
+  const secondaryAdId = watch("secondaryAdId");
+  const userOptions = users.map((user: SecondaryRoleUser) => ({
+    value: user.adId,
+    label: `${user.adId} - ${user.name}`,
+  }));
+  const userByAdId = (adId: string) =>
+    users.find((user: SecondaryRoleUser) => user.adId === adId);
+
+  const handleFormSubmit = async (data: CreateSecondaryRoleFormData) => {
+    try {
+      const submitted = await onSubmit(data);
+      if (submitted === false) return;
+
+      reset(blankForm);
+      setDrawerOpen(false);
+    } catch {
       return;
     }
-    yield put(successAction(response.data));
-    action.resolve?.({ status: true, data: response.data });
-  } catch (error: unknown) {
-    const message = getErrorMessage(error);
-    action.reject?.({ status: false, message });
-    yield put(roleManagementRequestFailure(message));
-  }
-}
+  };
 
-function* handleFetchRoleFunctions(
-  action: AsyncAction<RoleFunctionListRequest>,
-): Generator<unknown, void, RoleManagementApiResponse<RoleFunctionData>> {
-  yield* handleRequest(action, fetchRoleFunctionList, fetchRoleFunctionListSuccess);
-}
-
-function* handleUpdateRoleFunctions(
-  action: AsyncAction<RoleFunctionListRequest & { action: "MAP" | "UNMAP"; functionIds: string[] }>,
-): Generator<unknown, void, RoleManagementApiResponse<RoleFunctionData>> {
-  yield* handleRequest(action, updateRoleFunctionMapping, updateRoleFunctionMappingSuccess);
-}
-
-function* handleFetchSecondaryRoles(
-  action: AsyncAction<SecondaryRoleListRequest>,
-): Generator<unknown, void, RoleManagementApiResponse<SecondaryRoleData>> {
-  yield* handleRequest(action, fetchSecondaryRoleAssignments, fetchSecondaryRoleAssignmentsSuccess);
-}
-
-function* handleCreateSecondaryRole(
-  action: AsyncAction<SecondaryRoleCreateRequest>,
-): Generator<unknown, void, RoleManagementApiResponse<SecondaryRoleData>> {
-  yield* handleRequest(action, createSecondaryRoleAssignment, createSecondaryRoleAssignmentSuccess);
-}
-
-export function* watchRoleManagement() {
-  yield all([
-    takeLatest(fetchRoleFunctionListStart.type, handleFetchRoleFunctions),
-    takeLatest(updateRoleFunctionMappingStart.type, handleUpdateRoleFunctions),
-    takeLatest(fetchSecondaryRoleAssignmentsStart.type, handleFetchSecondaryRoles),
-    takeLatest(createSecondaryRoleAssignmentStart.type, handleCreateSecondaryRole),
-  ]);
-}
-
-// filterTabs.tsx
-
-// default state ka
- if (currentStage === "ROLE_FUNCTION_MAPPING") {
-      setFormData({
-        roleId: "",
-        roleStatus: "",
-        authorizationStatus: "",
+  const handleReset = () => {
+    if (mode === "modify" && initialData) {
+      reset({
+        primaryRole: initialData.primaryRole || "",
+        primaryAdId: initialData.primaryAdId || "",
+        secondaryRole: initialData.secondaryRole || "",
+        secondaryAdId: initialData.secondaryAdId || "",
+        userType: initialData.userType || "",
+        fromDate: initialData.fromDate || "",
+        toDate: initialData.toDate || "",
+        remarks: initialData.remarks || "",
       });
-    } else if (currentStage === "SECONDARY_ROLE_ASSIGNMENT") {
-      setFormData({
-        primaryAdId: "",
-        primaryName: "",
-        primaryRole: "",
-        secondaryRole: "",
-        secondaryAdId: "",
-        secondaryName: "",
-        authorizationStatus: "",
-      });
+      return;
     }
 
-// disable ka
-if (currentStage === "ROLE_FUNCTION_MAPPING") {
-      return !formData.roleId && !formData.roleStatus && !formData.authorizationStatus;
-    }
-    if (currentStage === "SECONDARY_ROLE_ASSIGNMENT") {
-      return (
-        !formData.primaryAdId &&
-        !formData.primaryName &&
-        !formData.primaryRole &&
-        !formData.secondaryRole &&
-        !formData.secondaryAdId &&
-        !formData.secondaryName &&
-        !formData.authorizationStatus
-      );
-    }
+    reset(blankForm);
+  };
 
-// tsx code 
+  return (
+    <CommonSheet
+      isSheetOpen={drawerOpen}
+      toggleDrawer={setDrawerOpen}
+      className="w-full !max-w-[600px] bg-white shadow-[-4px_1px_14px_0px_#00000040]"
+      sheetTitle={
+        mode === "modify"
+          ? "Modify Secondary Role Assignment"
+          : "Assign Secondary Role Admin/User"
+      }
+    >
+      <form
+        id="secondary-role-form"
+        className="flex flex-col gap-4"
+        onSubmit={handleSubmit(handleFormSubmit)}
+      >
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Primary Role *
+          </label>
+          <Controller
+            name="primaryRole"
+            control={control}
+            render={({ field }) => (
+              <SelectWithLabel
+                placeholder="Select primary role"
+                data={roleOptions}
+                selected={field.value}
+                onChange={field.onChange}
+                className="w-full"
+              />
+            )}
+          />
+          {errors.primaryRole && (
+            <p className="mt-1 text-xs text-red-500">
+              {errors.primaryRole.message}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Primary AD ID *
+          </label>
+          <Controller
+            name="primaryAdId"
+            control={control}
+            render={({ field }) => (
+              <SelectWithLabel
+                placeholder="Select primary user"
+                data={userOptions}
+                selected={field.value}
+                onChange={field.onChange}
+                className="w-full"
+              />
+            )}
+          />
+          {errors.primaryAdId && (
+            <p className="mt-1 text-xs text-red-500">
+              {errors.primaryAdId.message}
+            </p>
+          )}
+          <p className="mt-1 text-sm text-gray-600">
+            Primary Name: {userByAdId(primaryAdId)?.name || "-"}
+          </p>
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Secondary Role *
+          </label>
+          <Controller
+            name="secondaryRole"
+            control={control}
+            render={({ field }) => (
+              <SelectWithLabel
+                placeholder="Select secondary role"
+                data={roleOptions}
+                selected={field.value}
+                onChange={field.onChange}
+                className="w-full"
+              />
+            )}
+          />
+          {errors.secondaryRole && (
+            <p className="mt-1 text-xs text-red-500">
+              {errors.secondaryRole.message}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Secondary AD ID *
+          </label>
+          <Controller
+            name="secondaryAdId"
+            control={control}
+            render={({ field }) => (
+              <SelectWithLabel
+                placeholder="Select secondary user"
+                data={userOptions}
+                selected={field.value}
+                onChange={field.onChange}
+                className="w-full"
+              />
+            )}
+          />
+          {errors.secondaryAdId && (
+            <p className="mt-1 text-xs text-red-500">
+              {errors.secondaryAdId.message}
+            </p>
+          )}
+          <p className="mt-1 text-sm text-gray-600">
+            Secondary Name: {userByAdId(secondaryAdId)?.name || "-"}
+          </p>
+        </div>
+        <div>
+          <label className="mb-1 block text-sm font-medium">Admin/User *</label>
+          <Controller
+            name="userType"
+            control={control}
+            render={({ field }) => (
+              <SelectWithLabel
+                placeholder="Select user type"
+                data={secondaryRoleData?.userTypeOptions || []}
+                selected={field.value}
+                onChange={field.onChange}
+                className="w-full"
+              />
+            )}
+          />
+          {errors.userType && (
+            <p className="mt-1 text-xs text-red-500">
+              {errors.userType.message}
+            </p>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span>From Date *</span>
+            <Controller
+              name="fromDate"
+              control={control}
+              render={({ field }) => (
+                <Input type="date" value={field.value} onChange={field.onChange} />
+              )}
+            />
+            {errors.fromDate && (
+              <span className="text-xs text-red-500">
+                {errors.fromDate.message}
+              </span>
+            )}
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>To Date *</span>
+            <Controller
+              name="toDate"
+              control={control}
+              render={({ field }) => (
+                <Input type="date" value={field.value} onChange={field.onChange} />
+              )}
+            />
+            {errors.toDate && (
+              <span className="text-xs text-red-500">
+                {errors.toDate.message}
+              </span>
+            )}
+          </label>
+        </div>
+        <label className="flex flex-col gap-1">
+          <span>Remarks</span>
+          <Controller
+            name="remarks"
+            control={control}
+            render={({ field }) => (
+              <Input
+                value={field.value}
+                onChange={field.onChange}
+                maxLength={500}
+              />
+            )}
+          />
+          {errors.remarks && (
+            <span className="text-xs text-red-500">
+              {errors.remarks.message}
+            </span>
+          )}
+        </label>
+      </form>
+      <div className="mt-5 flex justify-end gap-3 border-t border-gray-200 pt-5">
+        <Button
+          type="submit"
+          form="secondary-role-form"
+          disabled={loading || isSubmitting}
+        >
+          {mode === "modify" ? "Save Changes" : "Submit"}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={loading || isSubmitting}
+          onClick={handleReset}
+        >
+          Reset
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={loading || isSubmitting}
+          onClick={() => {
+            reset(blankForm);
+            setDrawerOpen(false);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </CommonSheet>
+  );
+};
 
-currentStage === "ROLE_FUNCTION_MAPPING" ? (
-          <>
-            <SelectField
-              label="Role Status"
-              data={statusData}
-              selected={formData.roleStatus || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, roleStatus: value }))
-              }
-            />
-            <SelectField
-              label="Role"
-              data={roleData}
-              selected={formData.roleId || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, roleId: value }))
-              }
-            />
-            <SelectField
-              label="Authorization Status"
-              data={authStatusData}
-              selected={formData.authorizationStatus || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, authorizationStatus: value }))
-              }
-            />
-          </>
-        ) : currentStage === "SECONDARY_ROLE_ASSIGNMENT" ? (
-          <>
-            <InputField
-              label="Primary AD ID"
-              value={formData.primaryAdId || ""}
-              onChange={(event: any) =>
-                setFormData((previous: any) => ({ ...previous, primaryAdId: event.target.value }))
-              }
-            />
-            <InputField
-              label="Primary Name"
-              value={formData.primaryName || ""}
-              onChange={(event: any) =>
-                setFormData((previous: any) => ({ ...previous, primaryName: event.target.value }))
-              }
-            />
-            <SelectField
-              label="Primary Role"
-              data={roleData}
-              selected={formData.primaryRole || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, primaryRole: value }))
-              }
-            />
-            <SelectField
-              label="Secondary Role"
-              data={roleData}
-              selected={formData.secondaryRole || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, secondaryRole: value }))
-              }
-            />
-            <InputField
-              label="Secondary AD ID"
-              value={formData.secondaryAdId || ""}
-              onChange={(event: any) =>
-                setFormData((previous: any) => ({ ...previous, secondaryAdId: event.target.value }))
-              }
-            />
-            <InputField
-              label="Secondary Name"
-              value={formData.secondaryName || ""}
-              onChange={(event: any) =>
-                setFormData((previous: any) => ({ ...previous, secondaryName: event.target.value }))
-              }
-            />
-            <SelectField
-              label="Authorization Status"
-              data={authStatusData}
-              selected={formData.authorizationStatus || ""}
-              onChange={(value: string) =>
-                setFormData((previous: any) => ({ ...previous, authorizationStatus: value }))
-              }
-            />
-          </>
-        )
-
-
-
-
-
-
+export default SecondaryRoleAssignmentDrawer;
